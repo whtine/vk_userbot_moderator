@@ -4,6 +4,7 @@ from vk_api.longpoll import VkEventType
 
 from moderator.config import load_settings
 from moderator.database import Database
+from moderator.supabase_database import SupabaseDatabase
 from moderator.vk_client import VKClient
 from moderator.commands import CommandHandler
 from moderator.service import ModeratorService
@@ -18,7 +19,13 @@ def main():
     )
     log = logging.getLogger("vk-userbot")
 
-    db = Database(settings.database_path, database_url=settings.database_url or None)
+    # Приоритет БД: Supabase (URL+ключ) -> DATABASE_URL (Postgres) -> локальный SQLite.
+    if settings.supabase_url and settings.supabase_key:
+        db = SupabaseDatabase(settings.supabase_url, settings.supabase_key)
+    elif settings.database_url:
+        db = Database(settings.database_path, database_url=settings.database_url)
+    else:
+        db = Database(settings.database_path)
     log.info("Backend БД: %s", db.backend)
 
     # HTTP/health нужен Render (bind $PORT), поэтому стартуем ДО Long Poll:

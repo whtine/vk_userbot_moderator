@@ -36,7 +36,11 @@ class Settings:
     flood_rate_limit: int = 10       # сообщений в минуту от одного пользователя (правило 3)
     flood_repeat_limit: int = 3      # повторов одного текста (правило 3)
     # --- Render / хостинг ---
-    database_url: str = ""           # postgres://... — если задан, БД внешняя (Postgres), SQLite игнорируется
+    # Supabase через Data API (основной вариант): URL + ключ (secret предпочтительнее publishable).
+    supabase_url: str = ""
+    supabase_key: str = ""             # разрешённый ключ: SUPABASE_SECRET_KEY или SUPABASE_PUBLISHABLE_KEY
+    supabase_publishable_key: str = ""
+    database_url: str = ""           # postgres://... — запасной вариант прямого подключения, SQLite игнорируется
     port: int = 10000                # Render задаёт PORT сам; локально можно переопределить
     enable_health_server: bool = True
     keepalive_enabled: bool = True   # self-ping своего /health (подстраховка, см. README)
@@ -80,6 +84,21 @@ def load_settings() -> Settings:
     tz_name = os.getenv("TIMEZONE", "Europe/Prague").strip() or "UTC"
     get_timezone(tz_name)  # fail-fast при неверном имени пояса
 
+    supabase_url = os.getenv("SUPABASE_URL", "").strip()
+    supabase_publishable_key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip()
+    supabase_secret_key = (
+        os.getenv("SUPABASE_SECRET_KEY", "").strip()
+        or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    )
+    # Серверному боту безопаснее secret/service_role ключ (обходит RLS);
+    # publishable работает только с открытыми политиками anon (см. supabase_schema.sql).
+    supabase_key = supabase_secret_key or supabase_publishable_key
+    if bool(supabase_url) != bool(supabase_key):
+        raise RuntimeError(
+            "Для Supabase задай обе переменные: SUPABASE_URL и "
+            "SUPABASE_PUBLISHABLE_KEY (или SUPABASE_SECRET_KEY)"
+        )
+
     return Settings(
         token=token,
         owner_id=owner_id,
@@ -93,6 +112,9 @@ def load_settings() -> Settings:
         mass_mention_limit=max(2, _int_env("MASS_MENTION_LIMIT", 5)),
         flood_rate_limit=max(1, _int_env("FLOOD_RATE_LIMIT", 10)),
         flood_repeat_limit=max(1, _int_env("FLOOD_REPEAT_LIMIT", 3)),
+        supabase_url=supabase_url,
+        supabase_key=supabase_key,
+        supabase_publishable_key=supabase_publishable_key,
         database_url=os.getenv("DATABASE_URL", "").strip(),
         port=_int_env("PORT", 10000),
         enable_health_server=_bool_env("ENABLE_HEALTH_SERVER", True),

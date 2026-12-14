@@ -85,26 +85,32 @@ Postgres на хостинге) и отправляет администрато
 На бесплатном плане Render доступны только Web Service (workers/cron — платные),
 сервис засыпает через 15 минут без входящего HTTP-трафика, а локальная файловая
 система эфемерна: SQLite теряется при засыпании и редеплое. Поэтому схема такая:
-**Web Service (Free) + Supabase Postgres по `DATABASE_URL` + пингер на `/health`.**
-Таблицы в Postgres создаются автоматически при первом старте.
+**Web Service (Free) + Supabase (Python client) + пингер на `/health`.**
 
-### 1. Supabase Postgres (откуда брать `DATABASE_URL`)
+### 1. Supabase (настройка базы, один раз)
 
-База — **Supabase**. Боту нужна не ссылка `SUPABASE_URL` и не publishable key,
-а строка подключения к Postgres:
+Бот ходит в Supabase официальным Python-клиентом (`pip install supabase`,
+`create_client(SUPABASE_URL, ключ)` — `moderator/supabase_database.py`).
 
-1. В Supabase Dashboard открыть свой проект → **Connect** → **Connection string**.
-2. Выбрать **Session pooler** (порт `5432`), а не Direct connection: на бесплатном
-   тарифе у direct только IPv6, а Render ходит по IPv4. Session pooler работает по IPv4.
-3. В готовой строке вида
-   `postgresql://postgres.[PROJECT-REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:5432/postgres`
-   подставить пароль базы вместо `[PASSWORD]` (пароль задаётся при создании проекта;
-   забыл — Project Settings → Database → Reset database password).
-4. Всю строку целиком вставить в Render в переменную `DATABASE_URL`.
+1. Создать проект на supabase.com (если ещё нет).
+2. **SQL Editor → New query**: вставить содержимое `supabase_schema.sql` из этого
+   репозитория и выполнить. Это создаст таблицы бота и политики доступа.
+   Без этого шага бот при старте честно скажет, что таблицы не созданы.
+3. В Render задать переменные: `SUPABASE_URL` (URL проекта вида
+   `https://[PROJECT-REF].supabase.co`) и ключ:
+   - `SUPABASE_PUBLISHABLE_KEY` — как в стандартной инструкции Supabase. Работает
+     только вместе с открытыми anon-политиками из `supabase_schema.sql`. Внимание:
+     publishable ключ публичный по дизайну, и с такими политиками эти таблицы
+     доступны любому, у кого есть ключ.
+   - `SUPABASE_SECRET_KEY` (service_role) — рекомендуемый вариант для серверного
+     бота: код подхватит его сам и python-клиент будет обходить RLS, политики
+     anon тогда можно убрать (инструкция есть в конце `supabase_schema.sql`).
+     Секретный ключ никому не показывать и не коммитить.
 
-Отдельно заводить `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` на Render не нужно:
-код их не читает, работает только с `DATABASE_URL` через psycopg2. Пароль базы и
-готовую строку `DATABASE_URL` никому не отправлять.
+Запасной вариант без Supabase-клиента: задать `DATABASE_URL` — прямое подключение
+к Postgres (Supabase **Connect → Session pooler**, порт 5432). Приоритет бэкендов:
+Supabase (URL+ключ) → `DATABASE_URL` → локальный SQLite. Если задан только один
+из пары `SUPABASE_URL`/ключ, бот упадёт при старте с понятной ошибкой.
 
 Бесплатную Render Postgres не используем: она сгорает через 30 дней после создания.
 
@@ -133,7 +139,8 @@ New + → **Blueprint** (подхватится `render.yaml` из репози�
 | `VK_USER_TOKEN` | да | токен аккаунта userbot'а (см. «Подключение к своему VK») |
 | `OWNER_ID` | да | числовой VK ID владельца, который пишет команды в ЛС (без префикса `id`) |
 | `NOTIFY_USER_ID` | да | числовой VK ID получателя уведомлений |
-| `DATABASE_URL` | да, для Render | строка подключения Supabase Postgres (Session pooler) из шага 1 |
+| `SUPABASE_URL` + `SUPABASE_PUBLISHABLE_KEY` | да, основной путь | URL проекта Supabase и его publishable ключ (или `SUPABASE_SECRET_KEY` вместо publishable) |
+| `DATABASE_URL` | нет (запасной путь) | строка прямого подключения к Postgres (Session pooler), если supabase-ключей нет |
 | `TIMEZONE` | нет | например `Europe/Prague` (в `render.yaml` уже стоит) |
 | `DAILY_AD_LIMIT` / `ALERT_ON_COUNT` | нет | лимит объявлений и порог уведомления, по умолчанию `2` / `3` |
 | `ENABLE_HEALTH_SERVER` | нет | `1` (по умолчанию) — HTTP `/health`, нужен Render |
@@ -146,7 +153,7 @@ New + → **Blueprint** (подхватится `render.yaml` из репози�
 - Health Check Path: `/health`
 
 `PORT` Render выставляет сам — вручную задавать не нужно, код его читает.
-В логах после старта должны быть строки `Backend БД: postgres` и
+В логах после старта должны быть строки `Backend БД: supabase` (или `postgres`) и
 `Health HTTP сервер: http://0.0.0.0:PORT/health`. Проверка снаружи:
 `https://<твой-сервис>.onrender.com/health` → `{"status": "ok", ...}`.
 

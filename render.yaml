@@ -5,9 +5,9 @@
 #    Встроенный self-ping (KEEPALIVE_*) — только подстраховка.
 #  - Background workers и cron jobs на Free недоступны (только платные планы).
 #  - Локальная файловая система эфемерна: SQLite теряется при засыпании/редеплое.
-#    Поэтому DATABASE_URL должен указывать на Supabase Postgres (Session pooler, порт 5432),
-#    а не на SQLite. Бесплатный Render Postgres сгорает через 30 дней — не используй
-#    его как единственный вариант, если нужна долгая история.
+#    Поэтому база — Supabase: сначала один раз выполни supabase_schema.sql в SQL Editor,
+#    затем задай SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY (лучше SUPABASE_SECRET_KEY).
+#    DATABASE_URL (прямой Postgres Session pooler) — запасной вариант, не обязателен.
 #  - ~750 instance-hours/мес: круглосуточная работа = ~720-744 ч, следи за лимитом в Dashboard.
 services:
   - type: web
@@ -23,6 +23,12 @@ services:
       - key: OWNER_ID
         sync: false
       - key: NOTIFY_USER_ID
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
         sync: false
       - key: DATABASE_URL
         sync: false
