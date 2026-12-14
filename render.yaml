@@ -1,0 +1,36 @@
+# Render Blueprint: бесплатный Web Service.
+# ВАЖНО про Free-план Render:
+#  - Web Service засыпает через 15 мин без входящего HTTP -> нужен ВНЕШНИЙ пингер
+#    каждые ~5 мин на /health (UptimeRobot / cron-job.org), иначе Long Poll умирает.
+#    Встроенный self-ping (KEEPALIVE_*) — только подстраховка.
+#  - Background workers и cron jobs на Free недоступны (только платные планы).
+#  - Локальная файловая система эфемерна: SQLite теряется при засыпании/редеплое.
+#    Поэтому DATABASE_URL должен указывать на ВНЕШНЮЮ Postgres (Neon/Supabase),
+#    а не на SQLite. Бесплатный Render Postgres сгорает через 30 дней — не используй
+#    его как единственный вариант, если нужна долгая история.
+#  - ~750 instance-hours/мес: круглосуточная работа = ~720-744 ч, следи за лимитом в Dashboard.
+services:
+  - type: web
+    name: vk-userbot-moderator
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    healthCheckPath: /health
+    envVars:
+      - key: VK_USER_TOKEN
+        sync: false
+      - key: OWNER_ID
+        sync: false
+      - key: NOTIFY_USER_ID
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: TIMEZONE
+        value: Europe/Prague
+      - key: ENABLE_HEALTH_SERVER
+        value: "1"
+      - key: KEEPALIVE_ENABLED
+        value: "1"
+      - key: KEEPALIVE_INTERVAL_SECONDS
+        value: "600"

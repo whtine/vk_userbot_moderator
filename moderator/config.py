@@ -1,0 +1,105 @@
+from dataclasses import dataclass
+import os
+from datetime import tzinfo, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+def get_timezone(name: str) -> tzinfo:
+    """ZoneInfo по имени; UTC работает и без пакета tzdata (важно для Windows)."""
+    if name.upper() in ("UTC", "ETC/UTC", "GMT"):
+        return timezone.utc
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ModuleNotFoundError) as exc:
+        raise RuntimeError(
+            f"Неизвестный или недоступный часовой пояс TIMEZONE={name!r}. "
+            "Установи зависимости (pip install -r requirements.txt, нужен tzdata) "
+            "или укажи TIMEZONE=UTC."
+        ) from exc
+
+
+@dataclass(frozen=True)
+class Settings:
+    token: str
+    owner_id: int
+    notify_user_id: int
+    timezone: str
+    database_path: str
+    daily_ad_limit: int
+    alert_on_count: int
+    official_domains: tuple[str, ...]
+    log_level: str
+    mass_mention_limit: int = 5
+    flood_rate_limit: int = 10       # сообщений в минуту от одного пользователя (правило 3)
+    flood_repeat_limit: int = 3      # повторов одного текста (правило 3)
+    # --- Render / хостинг ---
+    database_url: str = ""           # postgres://... — если задан, БД внешняя (Postgres), SQLite игнорируется
+    port: int = 10000                # Render задаёт PORT сам; локально можно переопределить
+    enable_health_server: bool = True
+    keepalive_enabled: bool = True   # self-ping своего /health (подстраховка, см. README)
+    keepalive_interval_seconds: int = 600
+    public_url: str = ""             # PUBLIC_URL или RENDER_EXTERNAL_URL (Render ставит сам)
+
+
+def _int_env(name: str, default: int) -> int:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        raise RuntimeError(f"{name} должно быть целым числом, сейчас: {raw!r}")
+
+
+def _bool_env(name: str, default: bool) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    return raw in ("1", "true", "yes", "on")
+
+
+def load_settings() -> Settings:
+    token = os.getenv("VK_USER_TOKEN", "").strip()
+    if not token or token == "PASTE_USER_ACCESS_TOKEN_HERE":
+        raise RuntimeError("Укажи VK_USER_TOKEN в .env")
+
+    owner_id = _int_env("OWNER_ID", 0)
+    notify_user_id = _int_env("NOTIFY_USER_ID", 0)
+    if owner_id <= 0 or notify_user_id <= 0:
+        raise RuntimeError("OWNER_ID и NOTIFY_USER_ID должны быть числовыми VK ID")
+
+    domains = tuple(
+        x.strip().lower()
+        for x in os.getenv("OFFICIAL_DOMAINS", "").split(",")
+        if x.strip()
+    )
+
+    tz_name = os.getenv("TIMEZONE", "Europe/Prague").strip() or "UTC"
+    get_timezone(tz_name)  # fail-fast при неверном имени пояса
+
+    return Settings(
+        token=token,
+        owner_id=owner_id,
+        notify_user_id=notify_user_id,
+        timezone=tz_name,
+        database_path=os.getenv("DATABASE_PATH", "data/moderator.sqlite3"),
+        daily_ad_limit=max(0, _int_env("DAILY_AD_LIMIT", 2)),
+        alert_on_count=max(1, _int_env("ALERT_ON_COUNT", 3)),
+        official_domains=domains,
+        log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        mass_mention_limit=max(2, _int_env("MASS_MENTION_LIMIT", 5)),
+        flood_rate_limit=max(1, _int_env("FLOOD_RATE_LIMIT", 10)),
+        flood_repeat_limit=max(1, _int_env("FLOOD_REPEAT_LIMIT", 3)),
+        database_url=os.getenv("DATABASE_URL", "").strip(),
+        port=_int_env("PORT", 10000),
+        enable_health_server=_bool_env("ENABLE_HEALTH_SERVER", True),
+        keepalive_enabled=_bool_env("KEEPALIVE_ENABLED", True),
+        keepalive_interval_seconds=max(30, _int_env("KEEPALIVE_INTERVAL_SECONDS", 600)),
+        public_url=(
+            os.getenv("PUBLIC_URL", "").strip()
+            or os.getenv("RENDER_EXTERNAL_URL", "").strip()
+        ),
+    )

@@ -1,0 +1,60 @@
+import logging
+import time
+from vk_api.longpoll import VkEventType
+
+from moderator.config import load_settings
+from moderator.database import Database
+from moderator.vk_client import VKClient
+from moderator.commands import CommandHandler
+from moderator.service import ModeratorService
+from moderator.webserver import start_keepalive, start_web_server
+
+
+def main():
+    settings = load_settings()
+    logging.basicConfig(
+        level=getattr(logging, settings.log_level, logging.INFO),
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+    )
+    log = logging.getLogger("vk-userbot")
+
+    db = Database(settings.database_path, database_url=settings.database_url or None)
+    log.info("Backend БД: %s", db.backend)
+
+    # HTTP/health нужен Render (bind $PORT), поэтому стартуем ДО Long Poll:
+    # health-check должен отвечать, пока бот подключается к VK.
+    if settings.enable_health_server:
+        start_web_server(db, settings.port)
+        start_keepalive(settings)
+
+    vk = VKClient(settings.token)
+    commands = CommandHandler(db, vk, settings)
+    moderator = ModeratorService(db, vk, settings)
+
+    log.info("Userbot запущен. Разрешённых бесед: %s", len(db.list_chats()))
+    log.info("Получатель уведомлений: %s",
+             db.get_setting("notify_user_id", str(settings.notify_user_id)))
+
+    while True:
+        try:
+            for event in vk.listen():
+                if event.type != VkEventType.MESSAGE_NEW:
+                    continue
+
+                # Сначала обрабатываем личные команды владельца.
+                if commands.handle(event):
+                    continue
+
+                # Затем анализируем только сообщения из включённых бесед.
+                moderator.process_event(event)
+
+        except KeyboardInterrupt:
+            log.info("Остановка по Ctrl+C")
+            break
+        except Exception:
+            log.exception("Ошибка Long Poll. Повторное подключение через 5 секунд.")
+            time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()
