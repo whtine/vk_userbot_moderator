@@ -85,21 +85,28 @@ Postgres на хостинге) и отправляет администрато
 На бесплатном плане Render доступны только Web Service (workers/cron — платные),
 сервис засыпает через 15 минут без входящего HTTP-трафика, а локальная файловая
 система эфемерна: SQLite теряется при засыпании и редеплое. Поэтому схема такая:
-**Web Service (Free) + внешняя веб-Postgres по `DATABASE_URL` + пингер на `/health`.**
+**Web Service (Free) + Supabase Postgres по `DATABASE_URL` + пингер на `/health`.**
 Таблицы в Postgres создаются автоматически при первом старте.
 
-### 1. Веб-Postgres (откуда брать `DATABASE_URL`)
+### 1. Supabase Postgres (откуда брать `DATABASE_URL`)
 
-Любой бесплатный внешний Postgres, например:
+База — **Supabase**. Боту нужна не ссылка `SUPABASE_URL` и не publishable key,
+а строка подключения к Postgres:
 
-- **Neon** (neon.tech): создать проект → Connection string → строка вида
-  `postgresql://user:password@ep-xxx.aws.neon.tech/dbname?sslmode=require`
-- **Supabase** (supabase.com): создать проект → Project Settings → Database →
-  Connection string (URI) → та же строка `postgresql://...`
+1. В Supabase Dashboard открыть свой проект → **Connect** → **Connection string**.
+2. Выбрать **Session pooler** (порт `5432`), а не Direct connection: на бесплатном
+   тарифе у direct только IPv6, а Render ходит по IPv4. Session pooler работает по IPv4.
+3. В готовой строке вида
+   `postgresql://postgres.[PROJECT-REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:5432/postgres`
+   подставить пароль базы вместо `[PASSWORD]` (пароль задаётся при создании проекта;
+   забыл — Project Settings → Database → Reset database password).
+4. Всю строку целиком вставить в Render в переменную `DATABASE_URL`.
 
-Вариант «сделать Postgres прямо на Render» тоже работает, но бесплатная Render
-Postgres **сгорает через 30 дней после создания** (после этого история и список
-бесед пропадут). Внешняя Neon/Supabase такого срока не имеет.
+Отдельно заводить `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` на Render не нужно:
+код их не читает, работает только с `DATABASE_URL` через psycopg2. Пароль базы и
+готовую строку `DATABASE_URL` никому не отправлять.
+
+Бесплатную Render Postgres не используем: она сгорает через 30 дней после создания.
 
 ### 2. Код на GitHub
 
@@ -126,7 +133,7 @@ New + → **Blueprint** (подхватится `render.yaml` из репози�
 | `VK_USER_TOKEN` | да | токен аккаунта userbot'а (см. «Подключение к своему VK») |
 | `OWNER_ID` | да | числовой VK ID владельца, который пишет команды в ЛС (без префикса `id`) |
 | `NOTIFY_USER_ID` | да | числовой VK ID получателя уведомлений |
-| `DATABASE_URL` | да, для Render | строка подключения веб-Postgres из шага 1 |
+| `DATABASE_URL` | да, для Render | строка подключения Supabase Postgres (Session pooler) из шага 1 |
 | `TIMEZONE` | нет | например `Europe/Prague` (в `render.yaml` уже стоит) |
 | `DAILY_AD_LIMIT` / `ALERT_ON_COUNT` | нет | лимит объявлений и порог уведомления, по умолчанию `2` / `3` |
 | `ENABLE_HEALTH_SERVER` | нет | `1` (по умолчанию) — HTTP `/health`, нужен Render |

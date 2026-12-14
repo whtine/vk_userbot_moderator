@@ -5,7 +5,7 @@
 #    Встроенный self-ping (KEEPALIVE_*) — только подстраховка.
 #  - Background workers и cron jobs на Free недоступны (только платные планы).
 #  - Локальная файловая система эфемерна: SQLite теряется при засыпании/редеплое.
-#    Поэтому DATABASE_URL должен указывать на ВНЕШНЮЮ Postgres (Neon/Supabase),
+#    Поэтому DATABASE_URL должен указывать на Supabase Postgres (Session pooler, порт 5432),
 #    а не на SQLite. Бесплатный Render Postgres сгорает через 30 дней — не используй
 #    его как единственный вариант, если нужна долгая история.
 #  - ~750 instance-hours/мес: круглосуточная работа = ~720-744 ч, следи за лимитом в Dashboard.
