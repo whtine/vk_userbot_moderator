@@ -11,8 +11,8 @@ from moderator.service import ModeratorService
 from moderator.webserver import start_keepalive, start_web_server
 
 # Коды VK, при которых повторять подключение сразу бессмысленно:
-# 5 — токен не принят, 6/9/10 — лимиты/флуд/внутренняя ошибка, 29/2222 — квоты методов/приложения.
-LONG_RETRY_CODES = {5, 6, 9, 10, 29, 2222}
+# 5 — токен не принят, 6/9/10 — лимиты/флуд/внутренняя ошибка, 15/29/2222 — нет доступа к методу/квоты.
+LONG_RETRY_CODES = {5, 6, 9, 10, 15, 29, 2222}
 
 
 def _retry_delay(exc: Exception) -> int:

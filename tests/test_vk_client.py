@@ -58,7 +58,11 @@ class LazyLongPollTest(unittest.TestCase):
         class FakeApiError(Exception):
             code = 2222
 
+        class FakeAccessDenied(Exception):
+            code = 15
+
         self.assertEqual(bot_main._retry_delay(FakeApiError()), 300)  # 2222 — квота приложения
+        self.assertEqual(bot_main._retry_delay(FakeAccessDenied()), 60)  # 15 — нет доступа к методу
         self.assertEqual(bot_main._retry_delay(RuntimeError("boom")), 5)
 
 
