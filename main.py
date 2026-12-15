@@ -10,6 +10,14 @@ from moderator.commands import CommandHandler
 from moderator.service import ModeratorService
 from moderator.webserver import start_keepalive, start_web_server
 
+# Коды VK, при которых повторять подключение сразу бессмысленно:
+# 5 — токен не принят, 6/9/10 — лимиты/флуд/внутренняя ошибка, 29/2222 — квоты методов/приложения.
+LONG_RETRY_CODES = {5, 6, 9, 10, 29, 2222}
+
+
+def _retry_delay(exc: Exception) -> int:
+    return 60 if getattr(exc, "code", None) in LONG_RETRY_CODES else 5
+
 
 def main():
     settings = load_settings()
@@ -58,9 +66,10 @@ def main():
         except KeyboardInterrupt:
             log.info("Остановка по Ctrl+C")
             break
-        except Exception:
-            log.exception("Ошибка Long Poll. Повторное подключение через 5 секунд.")
-            time.sleep(5)
+        except Exception as exc:
+            delay = _retry_delay(exc)
+            log.exception("Ошибка Long Poll/подключения VK. Повтор через %s секунд.", delay)
+            time.sleep(delay)
 
 
 if __name__ == "__main__":

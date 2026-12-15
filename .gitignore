@@ -1,4 +1,5 @@
 .env
+vk_config.v2.json
 data/
 __pycache__/
 *.pyc

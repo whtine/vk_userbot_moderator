@@ -65,8 +65,18 @@ def _bool_env(name: str, default: bool) -> bool:
     return raw in ("1", "true", "yes", "on")
 
 
+def _clean_access_token(raw: str) -> str:
+    """Достать голый токен, даже если в env вставили кусок URL или кавычки."""
+    token = (raw or "").strip().strip('"').strip("'").strip()
+    if "access_token=" in token:
+        token = token.split("access_token=", 1)[1]
+        token = token.split("&", 1)[0].split()[0] if token.split() else ""
+        token = token.strip().strip('"').strip("'")
+    return token
+
+
 def load_settings() -> Settings:
-    token = os.getenv("VK_USER_TOKEN", "").strip()
+    token = _clean_access_token(os.getenv("VK_USER_TOKEN", ""))
     if not token or token == "PASTE_USER_ACCESS_TOKEN_HERE":
         raise RuntimeError("Укажи VK_USER_TOKEN в .env")
 

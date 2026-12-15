@@ -230,6 +230,28 @@ python get_token.py --client-id ТВОЙ_CLIENT_ID
 3. Вставить токен только в Render: Service → Environment → `VK_USER_TOKEN`,
    либо локально в `.env`. Токен после этого не пересылать и не светить.
 
+Если публичный `client_id` отдаёт `2222 API quota exceeded`, а официальные
+Android/iPhone приложения отклоняют браузерную ссылку (`incorrect app.
+Unavailable for apps with direct auth`), есть официальный путь через своё
+приложение VK ID — Authorization Code Flow + PKCE:
+
+```powershell
+python get_token_code.py --client-id ТВОЙ_CLIENT_ID --redirect-uri https://твой.redirect/callback
+```
+
+`client_id` и `redirect_uri` берутся из настроек **твоего** приложения VK ID
+(redirect должен точно совпадать с trusted redirect в настройках приложения).
+Скрипт сгенерирует PKCE-пары, даст ссылку `id.vk.ru/authorize`, после
+подтверждения попросит вставить redirect-URL целиком и обменяет `code` на
+токены через `id.vk.ru/oauth2/auth`.
+
+⚠️ Нюанс: access token VK ID живёт **1 час** (`expires_in=3600`), дальше
+обновляется через `refresh_token` (пара при обновлении ротируется). Для
+круглосуточного бота на Render одного статического токена мало — перед
+переходом на этот флоу нужна refresh-логика в боте с хранением пары токенов
+в БД. Поэтому сначала попробуй способы выше (6222115 через браузер или
+`get_token_password.py`), они выдают долгоживущий токен.
+
 `OWNER_ID` и `NOTIFY_USER_ID` — числовые VK ID другого (твоего админского)
 аккаунта, от которого боту пишут команды `/addchat`, `/status` и т.д. в ЛС
 (сообщения самому себе VK может не доставлять). Узнать свой ID: из `user_id=`

@@ -129,3 +129,6 @@ create policy bot_full_access on public.bot_state
 -- Если бот ходит только по SUPABASE_SECRET_KEY (service_role) и publishable ключ ему не нужен,
 -- политики выше можно убрать: service_role обходит RLS. Тогда выполни отдельно:
 --   revoke select, insert, update, delete on all tables in schema public from anon, authenticated;
+
+-- Сразу перезагрузить кэш схем PostgREST, чтобы API увидел новые таблицы без ожидания.
+notify pgrst, 'reload schema';
