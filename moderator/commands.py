@@ -29,21 +29,31 @@ class CommandHandler:
         peer_id = int(getattr(event, "peer_id", 0) or 0)
         text = (getattr(event, "text", "") or "").strip()
 
+        # Личный диалог: peer_id < 2e9. ВНИМАНИЕ: у юзербота в ЛС peer_id — это
+        # ID самого бота, а отправитель (владелец) — другой аккаунт, поэтому
+        # проверять peer_id == user_id нельзя: команды молча игнорировались.
+        is_pm = peer_id < 2_000_000_000
+
         # Единственная команда вне ЛС: позволяет владельцу узнать peer_id беседы,
         # находясь прямо в ней (нужно для /addchat). Только OWNER_ID.
         if text.split()[:1] and text.split()[0].lower() == "/chatid":
-            if user_id == self.settings.owner_id and peer_id >= 2_000_000_000:
+            if user_id == self.settings.owner_id and not is_pm:
                 self.reply(peer_id, f"peer_id этой беседы: {peer_id}")
                 return True
-            if peer_id == user_id and user_id == self.settings.owner_id:
-                self.reply(peer_id, "Команду /chatid нужно отправить в самой беседе, не в ЛС.")
+            if user_id == self.settings.owner_id and is_pm:
+                self.reply(user_id, "Команду /chatid нужно отправить в самой беседе, не в ЛС.")
                 return True
             return False
 
-        if peer_id != user_id or user_id != self.settings.owner_id:
+        if user_id != self.settings.owner_id or not is_pm:
+            if text.startswith("/") and is_pm and user_id != self.settings.owner_id:
+                log.info("Игнорирую команду в ЛС от %s: это не OWNER_ID", user_id)
             return False
         if not text.startswith("/"):
             return False
+
+        # Отвечать в ЛС надо отправителю (владельцу), а не peer_id (это сам бот).
+        peer_id = user_id
 
         parts = text.split()
         command = parts[0].lower()

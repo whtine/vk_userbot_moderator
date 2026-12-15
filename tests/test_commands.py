@@ -51,6 +51,20 @@ class CommandsTest(unittest.TestCase):
         self.assertFalse(self.handler.handle(cmd_event(OWNER, "/delchat 2000000001", peer_id=PEER)))
         self.assertTrue(self.db.is_chat_enabled(PEER))
 
+    def test_owner_pm_to_bot_account(self):
+        # Реальный ЛС-сценарий: владелец (OWNER) пишет аккаунту userbot'а (999999).
+        # peer_id события = ID бота, user_id = OWNER, они не равны.
+        bot_id = 999999
+        self.assertTrue(self.handler.handle(cmd_event(OWNER, "/addchat 2000000001", peer_id=bot_id)))
+        self.assertTrue(self.db.is_chat_enabled(PEER))
+        # ответ должен уйти отправителю-владельцу, а не самому боту
+        self.assertEqual(self.vk.sent[-1][0], OWNER)
+        # чужой пользователь в ЛС боту игнорируется
+        self.vk.sent.clear()
+        self.assertFalse(self.handler.handle(cmd_event(222, "/delchat 2000000001", peer_id=bot_id)))
+        self.assertEqual(self.vk.sent, [])
+        self.assertTrue(self.db.is_chat_enabled(PEER))
+
     def test_bad_peer_rejected(self):
         self.assertTrue(self.handler.handle(cmd_event(OWNER, "/addchat 123")))
         self.assertIn("не похоже", self.vk.sent[-1][1])
