@@ -39,6 +39,7 @@ class VKClient:
         if self.longpoll is None:
             # mode=2 включает получение вложений в событиях Long Poll.
             self.longpoll = VkLongPoll(self.session, mode=2)
+            log.info("VK Long Poll подключён")
         return self.longpoll.listen()
 
     def own_user_id(self) -> int | None:

@@ -16,7 +16,10 @@ LONG_RETRY_CODES = {5, 6, 9, 10, 29, 2222}
 
 
 def _retry_delay(exc: Exception) -> int:
-    return 60 if getattr(exc, "code", None) in LONG_RETRY_CODES else 5
+    code = getattr(exc, "code", None)
+    if code == 2222:  # квота приложения: не долбить VK каждую минуту
+        return 300
+    return 60 if code in LONG_RETRY_CODES else 5
 
 
 def main():
@@ -46,7 +49,7 @@ def main():
     commands = CommandHandler(db, vk, settings)
     moderator = ModeratorService(db, vk, settings)
 
-    log.info("Userbot запущен. Разрешённых бесед: %s", len(db.list_chats()))
+    log.info("Userbot стартовал, подключаюсь к VK Long Poll. Разрешённых бесед: %s", len(db.list_chats()))
     log.info("Получатель уведомлений: %s",
              db.get_setting("notify_user_id", str(settings.notify_user_id)))
 
@@ -68,7 +71,11 @@ def main():
             break
         except Exception as exc:
             delay = _retry_delay(exc)
-            log.exception("Ошибка Long Poll/подключения VK. Повтор через %s секунд.", delay)
+            if getattr(exc, "code", None) == 2222:
+                # Квота приложения: одна короткая строка в лог вместо трейсбека каждые 5 минут.
+                log.error("VK: API quota exceeded (2222). Следующая попытка подключения через %s c.", delay)
+            else:
+                log.exception("Ошибка Long Poll/подключения VK. Повтор через %s секунд.", delay)
             time.sleep(delay)
 
 
